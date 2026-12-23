@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { fail } from './errors.js';
 import { toWhatsApp } from './notify.js';
 
 const MIN = 60_000;
@@ -7,17 +8,18 @@ export const BOOKING_GRACE = 15 * MIN; // nobody is skipped sooner than this aft
 export const LEAVE_NOW_MINUTES = 15;
 const ACTIVE = `('waiting','called','serving')`;
 
-export class QueueError extends Error {
-  constructor(message, status = 400) { super(message); this.status = status; }
-}
-
-export function createQueue(db, { notify, onChange = () => {}, now = Date.now, countryCode = '', nationalDigits }) {
+export function createQueue(db, { notify, onChange = () => {}, now = Date.now, nationalDigits }) {
   const get = (sql, ...p) => db.prepare(sql).get(...p);
   const all = (sql, ...p) => db.prepare(sql).all(...p);
   const run = (sql, ...p) => db.prepare(sql).run(...p);
 
-  const barber = (id) =>
-    get('SELECT * FROM barbers WHERE id = ?', id) ?? fail('Barber not found', 404);
+  // A barber together with the salon settings the queue needs.
+  const barber = (id) => get(
+    `SELECT b.*, s.slug, s.name AS salon, s.timezone, s.country_code, s.active AS salon_active
+     FROM barbers b JOIN salons s ON s.id = b.salon_id WHERE b.id = ?`, id) ?? fail('Barber not found', 404);
+
+  // Every message names the salon it comes from.
+  const tell = (barberId, phone, message) => notify(phone, `${barber(barberId).salon}: ${message}`);
 
   // Active tokens of one barber in serving order, each with position and ETA.
   function list(barberId) {
@@ -55,7 +57,7 @@ export function createQueue(db, { notify, onChange = () => {}, now = Date.now, c
         const t = now();
         run(`UPDATE tokens SET status = 'called', called_at = ? WHERE id = ?`, t, next.id);
         const minutes = Math.ceil((deadline({ ...next, called_at: t }) - t) / MIN);
-        notify(next.phone, next.arrived_at
+        tell(barberId, next.phone, next.arrived_at
           ? `Token ${next.number}: it's your turn.`
           : `Token ${next.number}: it's your turn. Please arrive within ${minutes} minutes.`);
       }
@@ -63,31 +65,34 @@ export function createQueue(db, { notify, onChange = () => {}, now = Date.now, c
     for (const r of list(barberId)) {
       if (r.leaveNow && r.status === 'waiting' && !r.leave_notified) {
         run('UPDATE tokens SET leave_notified = 1 WHERE id = ?', r.id);
-        notify(r.phone, `Token ${r.number}: leave now, about ${r.eta} min to your turn.`);
+        tell(barberId, r.phone, `Token ${r.number}: leave now, about ${r.eta} min to your turn.`);
       }
     }
     onChange(barberId);
   }
 
-  function join({ barberId, serviceId, name, phone, walkIn = false }) {
-    if (!barber(barberId).active) fail('Barber not found', 404);
-    if (!get('SELECT 1 FROM services WHERE id = ?', serviceId)) fail('Service not found', 404);
+  function join({ salonId, barberId, serviceId, name, phone, walkIn = false }) {
+    const chair = barber(barberId);
+    if (chair.salon_id !== salonId || !chair.active || !chair.salon_active) fail('Barber not found', 404);
+    if (!get('SELECT 1 FROM services WHERE id = ? AND salon_id = ? AND active', serviceId, salonId))
+      fail('Service not found', 404);
     name = String(name ?? '').trim().slice(0, 40);
     if (!name) fail('Name is required');
     phone = String(phone ?? '').replace(/\D/g, '') || null;
     if ((!walkIn || phone) && !/^\d{7,15}$/.test(phone ?? '')) fail('Enter a valid phone number');
     // Stored with the country code, so both ways of typing a number count as one.
-    if (phone) phone = toWhatsApp(phone, countryCode, nationalDigits);
-    if (phone && get(`SELECT 1 FROM tokens WHERE phone = ? AND status IN ${ACTIVE}`, phone))
+    if (phone) phone = toWhatsApp(phone, chair.country_code, nationalDigits);
+    if (phone && get(`SELECT 1 FROM tokens WHERE salon_id = ? AND phone = ? AND status IN ${ACTIVE}`, salonId, phone))
       fail('This phone already has an active token', 409);
     const t = now();
-    const number = get('SELECT COUNT(*) AS n FROM tokens WHERE created_at >= ?', startOfDay(t)).n + 1;
+    const day = dayIn(chair.timezone, t);
+    const number = get('SELECT COUNT(*) AS n FROM tokens WHERE salon_id = ? AND day = ?', salonId, day).n + 1;
     const secret = randomUUID();
     run(
-      `INSERT INTO tokens (number, secret, barber_id, service_id, name, phone, created_at, arrived_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      number, secret, barberId, serviceId, name, phone, t, walkIn ? t : null);
-    notify(phone, `You're in the queue. Token ${number}.`);
+      `INSERT INTO tokens (salon_id, day, number, secret, barber_id, service_id, name, phone, created_at, arrived_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      salonId, day, number, secret, barberId, serviceId, name, phone, t, walkIn ? t : null);
+    tell(barberId, phone, `You're in the queue. Token ${number}.`);
     refresh(barberId);
     return view(secret);
   }
@@ -96,9 +101,10 @@ export function createQueue(db, { notify, onChange = () => {}, now = Date.now, c
   function view(secret) {
     const row = get('SELECT * FROM tokens WHERE secret = ?', secret) ?? fail('Token not found', 404);
     const live = list(row.barber_id).find((r) => r.id === row.id);
+    const chair = barber(row.barber_id);
     return {
       secret, number: row.number, name: row.name, status: row.status,
-      barberId: row.barber_id, barber: barber(row.barber_id).name,
+      barberId: row.barber_id, barber: chair.name, salon: { slug: chair.slug, name: chair.salon },
       arrived: !!row.arrived_at,
       position: live?.position ?? null, eta: live?.eta ?? null, leaveNow: live?.leaveNow ?? false,
       arriveBy: row.status === 'called' && !row.arrived_at ? deadline(row) : null,
@@ -142,7 +148,7 @@ export function createQueue(db, { notify, onChange = () => {}, now = Date.now, c
     const params = action === 'start' ? [now()] : [];
     run(`UPDATE tokens SET ${move.sql} WHERE id = ${Number(row.id)}`, ...params);
     if (bumped)
-      notify(bumped.phone, `Token ${bumped.number}: someone already here is in the chair. You're still next.`);
+      tell(barberId, bumped.phone, `Token ${bumped.number}: someone already here is in the chair. You're still next.`);
     refresh(barberId);
   }
 
@@ -160,20 +166,31 @@ export function createQueue(db, { notify, onChange = () => {}, now = Date.now, c
   // Run periodically: skip late customers, end breaks, fire "leave now".
   function tick() {
     const t = now();
-    run(`UPDATE tokens SET status = 'cancelled' WHERE status IN ${ACTIVE} AND created_at < ?`, startOfDay(t));
+    for (const { id, timezone } of all('SELECT id, timezone FROM salons'))
+      run(`UPDATE tokens SET status = 'cancelled' WHERE salon_id = ? AND day <> ? AND status IN ${ACTIVE}`,
+        id, dayIn(timezone, t));
     const late = all(`SELECT * FROM tokens WHERE status = 'called' AND arrived_at IS NULL`)
       .filter((r) => deadline(r) <= t);
     for (const r of late) {
       run(`UPDATE tokens SET status = 'skipped' WHERE id = ?`, r.id);
-      notify(r.phone, `Token ${r.number} was skipped because you didn't arrive in time.`);
+      tell(r.barber_id, r.phone, `Token ${r.number} was skipped because you didn't arrive in time.`);
     }
     for (const { id } of all('SELECT id FROM barbers')) refresh(id);
   }
 
-  return { join, view, cancel, arrive, act, setBreak, tick, list };
+  // The barber or salon has been switched off: cancel everyone still in line.
+  function close(barberId) {
+    for (const r of list(barberId)) {
+      run(`UPDATE tokens SET status = 'cancelled' WHERE id = ?`, r.id);
+      tell(barberId, r.phone, `Token ${r.number} was cancelled by the salon.`);
+    }
+    onChange(barberId);
+  }
+
+  return { join, view, cancel, arrive, act, setBreak, close, tick, list };
 }
 
 // When a called customer who has not arrived gets skipped.
 function deadline(r) { return Math.max(r.called_at + CALL_TIMEOUT, r.created_at + BOOKING_GRACE); }
-function fail(message, status) { throw new QueueError(message, status); }
-function startOfDay(ms) { return new Date(ms).setHours(0, 0, 0, 0); }
+// The salon's local date, for daily token numbers and clearing yesterday's queue.
+function dayIn(timeZone, ms) { return new Intl.DateTimeFormat('en-CA', { timeZone }).format(ms); }

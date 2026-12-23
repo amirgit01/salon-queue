@@ -14,7 +14,7 @@ export async function notify(phone, message) {
   console.log(`[notify] ${phone}: ${message}`);
   const {
     WHATSAPP_TOKEN: token, WHATSAPP_PHONE_NUMBER_ID: sender, WHATSAPP_TEMPLATE: template,
-    WHATSAPP_LANGUAGE: language, WHATSAPP_COUNTRY_CODE: countryCode, WHATSAPP_NATIONAL_DIGITS: nationalDigits,
+    WHATSAPP_LANGUAGE: language,
   } = process.env;
   if (!token || !sender || !template) return;
 
@@ -25,7 +25,7 @@ export async function notify(phone, message) {
       signal: AbortSignal.timeout(10_000),
       body: JSON.stringify({
         messaging_product: 'whatsapp',
-        to: toWhatsApp(phone, countryCode, Number(nationalDigits) || 10),
+        to: phone, // already stored with the salon's country code
         type: 'template',
         template: {
           name: template,

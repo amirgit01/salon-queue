@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/barber", "destination": "/index.html" },
+    { "source": "/demo", "destination": "/demo.html" }
+  ]
+}

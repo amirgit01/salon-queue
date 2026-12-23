@@ -3,6 +3,9 @@
 Customers join a barber's queue from their phone and arrive when it's their turn.
 Customer page: `/`. Barber page: `/barber`.
 
+> **Multi-salon work in progress.** The server is multi-salon; the pages still use the old
+> single-salon API until the next phase, so use `main` to run the app.
+
 ## Run locally
 
 Needs Node 22.13 or newer.
