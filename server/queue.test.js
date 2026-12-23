@@ -135,3 +135,10 @@ test('a walk-in cannot jump a called customer who has arrived', () => {
   q.arrive(a.secret);
   assert.throws(() => q.act(1, id('w'), 'start'), { status: 409 });
 });
+
+test('a phone typed with or without the country code is the same phone', () => {
+  const q = createQueue(openDb(':memory:'), { notify: () => {}, countryCode: '91' });
+  const join = (phone) => q.join({ barberId: 1, serviceId: 1, name: 'a', phone });
+  join('09876543210');
+  assert.throws(() => join('+91 98765 43210'), { status: 409 });
+});
