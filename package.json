@@ -1,0 +1,11 @@
+{
+  "name": "salon-queue",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "build": "npm ci --prefix client --include=dev && npm ci --prefix server --omit=dev",
+    "postbuild": "npm run build --prefix client",
+    "start": "npm start --prefix server",
+    "test": "npm test --prefix server"
+  }
+}

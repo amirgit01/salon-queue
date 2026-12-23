@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { toWhatsApp } from './notify.js';
 
 const MIN = 60_000;
 export const CALL_TIMEOUT = 5 * MIN;
@@ -10,7 +11,7 @@ export class QueueError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
 
-export function createQueue(db, { notify, onChange = () => {}, now = Date.now }) {
+export function createQueue(db, { notify, onChange = () => {}, now = Date.now, countryCode = '', nationalDigits }) {
   const get = (sql, ...p) => db.prepare(sql).get(...p);
   const all = (sql, ...p) => db.prepare(sql).all(...p);
   const run = (sql, ...p) => db.prepare(sql).run(...p);
@@ -69,12 +70,14 @@ export function createQueue(db, { notify, onChange = () => {}, now = Date.now })
   }
 
   function join({ barberId, serviceId, name, phone, walkIn = false }) {
-    barber(barberId);
+    if (!barber(barberId).active) fail('Barber not found', 404);
     if (!get('SELECT 1 FROM services WHERE id = ?', serviceId)) fail('Service not found', 404);
     name = String(name ?? '').trim().slice(0, 40);
     if (!name) fail('Name is required');
     phone = String(phone ?? '').replace(/\D/g, '') || null;
     if ((!walkIn || phone) && !/^\d{7,15}$/.test(phone ?? '')) fail('Enter a valid phone number');
+    // Stored with the country code, so both ways of typing a number count as one.
+    if (phone) phone = toWhatsApp(phone, countryCode, nationalDigits);
     if (phone && get(`SELECT 1 FROM tokens WHERE phone = ? AND status IN ${ACTIVE}`, phone))
       fail('This phone already has an active token', 409);
     const t = now();

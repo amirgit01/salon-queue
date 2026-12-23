@@ -109,7 +109,7 @@ function Queue({ session, barber, onLogout }) {
           <p>
             {t.service}
             {t.status !== 'serving' && (t.arrived_at ? ', here' : ', not here yet')}
-            {t.phone && <> · <a href={`tel:${t.phone}`}>{t.phone}</a></>}
+            {t.phone && <> · <a href={`tel:${t.dial}`}>{t.dial}</a></>}
           </p>
           <div className="row">
             {t.canStart && (
