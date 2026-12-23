@@ -64,6 +64,7 @@ function Booking({ onBooked }) {
         value={name} onChange={(e) => setName(e.target.value)} />
       <input placeholder="Phone number" type="tel" autoComplete="tel" required
         value={phone} onChange={(e) => setPhone(e.target.value)} />
+      <p><small>We'll send queue updates to this number on WhatsApp.</small></p>
       {error && <p className="error">{error}</p>}
       <button className="primary" disabled={busy || !barberId || !serviceId}>Get my token</button>
     </form>
