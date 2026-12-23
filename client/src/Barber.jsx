@@ -1,39 +1,45 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, useQueueUpdates } from './api.js';
 
-const KEY = 'salon-barber';
 const LABELS = { serving: 'In chair', called: 'Called', waiting: 'Waiting' };
 
-export default function Barber() {
-  const [login, setLogin] = useState(() => JSON.parse(localStorage.getItem(KEY)));
+export default function Barber({ slug }) {
+  const key = `salon-barber:${slug}`;
+  const [login, setLogin] = useState(() => JSON.parse(localStorage.getItem(key)));
 
   const save = useCallback((value) => {
-    if (value) localStorage.setItem(KEY, JSON.stringify(value));
-    else localStorage.removeItem(KEY);
+    if (value) localStorage.setItem(key, JSON.stringify(value));
+    else localStorage.removeItem(key);
     setLogin(value);
-  }, []);
+  }, [key]);
+  const logout = useCallback(() => save(null), [save]);
 
   return (
     <main>
       {login
-        ? <Queue {...login} onLogout={() => save(null)} />
-        : <Login onLogin={save} />}
+        ? <Queue {...login} slug={slug} onLogout={logout} />
+        : <Login slug={slug} onLogin={save} />}
     </main>
   );
 }
 
-function Login({ onLogin }) {
+function Login({ slug, onLogin }) {
+  const [salon, setSalon] = useState('');
   const [barbers, setBarbers] = useState([]);
   const [barberId, setBarberId] = useState('');
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
 
-  useEffect(() => { api('/options').then((o) => setBarbers(o.barbers), (e) => setError(e.message)); }, []);
+  useEffect(() => {
+    api(`/salons/${slug}/options`).then(
+      (o) => { setSalon(o.salon.name); setBarbers(o.barbers); },
+      (e) => setError(e.message));
+  }, [slug]);
 
   async function submit(event) {
     event.preventDefault();
     try {
-      onLogin(await api('/barber/login', { method: 'POST', body: { barberId: Number(barberId), pin } }));
+      onLogin(await api(`/salons/${slug}/barber/login`, { method: 'POST', body: { barberId: Number(barberId), pin } }));
     } catch (e) {
       setError(e.message);
       setPin('');
@@ -42,7 +48,8 @@ function Login({ onLogin }) {
 
   return (
     <form onSubmit={submit}>
-      <h1>Barber login</h1>
+      <h1>{salon || 'Salon Queue'}</h1>
+      <h2>Barber login</h2>
       <select value={barberId} onChange={(e) => setBarberId(e.target.value)} required>
         <option value="">Who are you?</option>
         {barbers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -55,7 +62,7 @@ function Login({ onLogin }) {
   );
 }
 
-function Queue({ session, barber, onLogout }) {
+function Queue({ session, barber, slug, onLogout }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -142,17 +149,17 @@ function Queue({ session, barber, onLogout }) {
         </>
       )}
 
-      <WalkIn busy={busy} onAdd={(body) => post('/walkins', body)} />
+      <WalkIn slug={slug} busy={busy} onAdd={(body) => post('/walkins', body)} />
     </>
   );
 }
 
-function WalkIn({ busy, onAdd }) {
+function WalkIn({ slug, busy, onAdd }) {
   const empty = { name: '', phone: '', serviceId: '' };
   const [services, setServices] = useState([]);
   const [form, setForm] = useState(empty);
 
-  useEffect(() => { api('/options').then((o) => setServices(o.services), () => {}); }, []);
+  useEffect(() => { api(`/salons/${slug}/options`).then((o) => setServices(o.services), () => {}); }, [slug]);
   const field = (key) => ({ value: form[key], onChange: (e) => setForm({ ...form, [key]: e.target.value }) });
 
   async function submit(event) {

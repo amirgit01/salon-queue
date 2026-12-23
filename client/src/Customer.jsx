@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, useQueueUpdates } from './api.js';
 
-const KEY = 'salon-token';
 const ENDED = {
   done: 'All done. Thanks for visiting!',
   cancelled: 'Your token was cancelled.',
@@ -9,25 +8,38 @@ const ENDED = {
   noshow: 'You were marked as a no-show.',
 };
 
-export default function Customer() {
-  const [secret, setSecret] = useState(() => localStorage.getItem(KEY));
+export default function Customer({ slug }) {
+  // One saved token per salon.
+  const key = `salon-token:${slug}`;
+  const [secret, setSecret] = useState(() => localStorage.getItem(key));
+  const [options, setOptions] = useState(null);
+  const [error, setError] = useState('');
 
   const save = useCallback((value) => {
-    if (value) localStorage.setItem(KEY, value);
-    else localStorage.removeItem(KEY);
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
     setSecret(value);
-  }, []);
+  }, [key]);
+  const leave = useCallback(() => save(null), [save]);
+
+  // Reloaded whenever the booking form comes back, so queue lengths are current.
+  useEffect(() => {
+    if (!secret) api(`/salons/${slug}/options`).then(setOptions, (e) => setError(e.message));
+  }, [slug, secret]);
+  useEffect(() => { if (options) document.title = options.salon.name; }, [options]);
 
   return (
     <main>
-      <h1>Salon Queue</h1>
-      {secret ? <Ticket secret={secret} onLeave={() => save(null)} /> : <Booking onBooked={save} />}
+      <h1>{options?.salon.name ?? 'Salon Queue'}</h1>
+      {secret && <Ticket secret={secret} onLeave={leave} />}
+      {!secret && (options
+        ? <Booking slug={slug} options={options} onBooked={save} />
+        : <p className={error ? 'error' : undefined}>{error || 'Loading…'}</p>)}
     </main>
   );
 }
 
-function Booking({ onBooked }) {
-  const [options, setOptions] = useState(null);
+function Booking({ slug, options, onBooked }) {
   const [barberId, setBarberId] = useState(null);
   const [serviceId, setServiceId] = useState(null);
   const [name, setName] = useState('');
@@ -35,15 +47,12 @@ function Booking({ onBooked }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { api('/options').then(setOptions, (e) => setError(e.message)); }, []);
-  if (!options) return <p>{error || 'Loading…'}</p>;
-
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const token = await api('/tokens', { method: 'POST', body: { barberId, serviceId, name, phone } });
+      const token = await api(`/salons/${slug}/tokens`, { method: 'POST', body: { barberId, serviceId, name, phone } });
       onBooked(token.secret);
     } catch (e) {
       setError(e.message);
