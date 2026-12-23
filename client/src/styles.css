@@ -27,3 +27,7 @@ article { background: #fff; border-radius: 16px; padding: 14px; margin-bottom: 8
 article.serving, article.called { border: 2px solid #1f7a3a; }
 article p { margin: 6px 0 10px; }
 article button { margin: 0; }
+label { display: block; font-size: 0.85rem; color: #6e6e73; }
+label input { margin-top: 4px; color: #1c1c1e; font-size: 1rem; }
+a { overflow-wrap: anywhere; }
+article .row button { font-size: 0.9rem; padding: 8px; }

@@ -29,7 +29,7 @@ io.on('connection', (socket) => socket.on('watch', (id) => socket.join(`barber:$
 
 app.use(express.json());
 app.use(express.static(new URL('../client/dist', import.meta.url).pathname));
-app.get(['/s/:slug', '/s/:slug/barber'], (req, res) =>
+app.get(['/s/:slug', '/s/:slug/barber', '/s/:slug/admin', '/platform'], (req, res) =>
   res.sendFile(new URL('../client/dist/index.html', import.meta.url).pathname));
 
 // Logins. Sessions live in memory: a restart means logging in again.

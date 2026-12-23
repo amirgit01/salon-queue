@@ -7,8 +7,8 @@ One server runs many salons.
 | --- | --- |
 | Customer | `/s/<salon>` (the salon's QR code) |
 | Barber | `/s/<salon>/barber` |
-
-Owner and platform admin pages are not built yet; use the API (below).
+| Salon owner | `/s/<salon>/admin` |
+| You (platform admin) | `/platform` |
 
 ## Run locally
 
@@ -21,20 +21,11 @@ Open http://localhost:3000/s/demo. Demo barbers: Ali 1111, Sam 2222, Ravi 3333.
 
 ## Add a salon
 
-Log in with your `PLATFORM_PASSWORD` (locally `demo-platform-pass`):
+1. Open `/platform` and log in with your `PLATFORM_PASSWORD` (locally `demo-platform-pass`).
+2. Create the salon with its owner's email and password, and send those to the owner.
+3. The owner opens `/s/<salon>/admin`, adds barbers and services, and copies the customer link.
 
-    curl -X POST https://your-host/api/platform/login \
-      -H 'content-type: application/json' -d '{"password":"YOUR_PASSWORD"}'
-
-Then, with the `session` value from the reply:
-
-    curl -X POST https://your-host/api/platform/salons \
-      -H 'authorization: Bearer SESSION' -H 'content-type: application/json' \
-      -d '{"name":"Royal Cuts","slug":"royal-cuts","timezone":"Asia/Kolkata","countryCode":"91",
-           "ownerEmail":"owner@example.com","ownerPassword":"a-long-password"}'
-
-The owner logs in at `POST /api/owner/login` and adds barbers (`POST /api/owner/barbers`
-with `name`, `pin`) and services (`POST /api/owner/services` with `name`, `minutes`).
+The local demo salon's owner is `owner@demo.test` / `demo-owner-pass`.
 
 ## Host it
 
