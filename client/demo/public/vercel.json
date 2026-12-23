@@ -1,0 +1,9 @@
+{
+  "redirects": [{ "source": "/", "destination": "/demo", "permanent": false }],
+  "rewrites": [
+    { "source": "/demo", "destination": "/demo.html" },
+    { "source": "/platform", "destination": "/index.html" },
+    { "source": "/s/:slug", "destination": "/index.html" },
+    { "source": "/s/:slug/:page", "destination": "/index.html" }
+  ]
+}

@@ -1,5 +1,5 @@
-node_modules/
-dist/
 *.db
 .env
 dist-demo/
+dist/
+node_modules/
