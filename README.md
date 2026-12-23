@@ -44,3 +44,11 @@ All settings, including WhatsApp, are listed in `server/.env.example`.
 
 - Each salon's queue resets at its own midnight.
 - Print a QR code per salon that points to `https://your-host/s/<salon>`.
+
+## Sample for Vercel
+
+`npm run build:demo --prefix client` builds `client/dist-demo`, a static sample with no server.
+The app runs in the visitor's browser and opens on a side-by-side customer and barber view.
+Devices don't share data and no messages are sent, so it is not for real use.
+
+Run `npm run build` once first, then run `npx vercel --prod` inside `client/dist-demo`.
