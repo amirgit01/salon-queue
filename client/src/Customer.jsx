@@ -24,7 +24,7 @@ export default function Customer({ slug }) {
 
   // Reloaded whenever the booking form comes back, so queue lengths are current.
   useEffect(() => {
-    if (!secret) api(`/salons/${slug}/options`).then(setOptions, (e) => setError(e.message));
+    api(`/salons/${slug}/options`).then(setOptions, (e) => setError(e.message));
   }, [slug, secret]);
   useEffect(() => { if (options) document.title = options.salon.name; }, [options]);
 
